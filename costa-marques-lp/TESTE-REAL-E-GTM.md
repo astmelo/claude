@@ -59,7 +59,7 @@ Objetivo: confirmar que tudo chega ao Trello e que **nada além do mínimo** che
 - **Tag do pixel da Meta (PageView)** em todas as páginas.
 - **Tag de Lead da Meta**, disparada só no evento personalizado `diagnostico_concluido`:
   - usa o `event_id` do dataLayer (o mesmo que o servidor usa para deduplicar);
-  - **sem correspondência avançada e sem nenhum outro parâmetro.** Desde 07/12 o dataLayer leva só `event_id`; e-mail e telefone vão só pelo servidor (API de Conversões).
+  - sem nenhum parâmetro personalizado. Desde 07/12 (fim da tarde) o `diagnostico_concluido` também leva `user_em`, `user_ph`, `user_fn` e `user_ln`, já em SHA-256, para a correspondência avançada da tag de Lead. **Mudança no GTM a combinar com o André antes de publicar.**
 
 ### O que remover ou corrigir
 1. **Tag de LeadQualificado** (ou qualquer tag disparada pelo evento `lead_qualificado`): pausar ou excluir, junto com o acionador. O evento não existe mais no site.

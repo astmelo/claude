@@ -40,7 +40,7 @@ Use esses arquivos para comparar. As mudanças devem ser feitas **no código-fon
 ### 3. Eventos no dataLayer (o que o GTM recebe)
 - `diagnostico_inicio`: sem parâmetros.
 - `diagnostico_etapa`: só `{ etapa: n }`.
-- `diagnostico_concluido` (envio do contato): **só** `{ event: 'diagnostico_concluido', event_id }`. Sem e-mail, telefone ou `user_data`: esses dados vão só ao `/api/lead`.
+- `diagnostico_concluido` (envio do contato): `{ event: 'diagnostico_concluido', event_id, user_em, user_ph, user_fn, user_ln }`. Os quatro `user_*` são SHA-256 (hex) calculados no navegador (`crypto.subtle`) com a **mesma normalização** da função: e-mail `trim` + minúsculo; telefone só dígitos com DDI; nome dividido por espaços, cada parte em minúsculo, sem acento e só a-z, `fn` = primeira parte, `ln` = última (só se houver mais de uma). Campo vazio não entra. **Nunca** valor em texto puro, `email`, `phone_number`, `user_data` nem respostas do quiz. O push acontece logo depois do POST para `/api/lead` (o hash é assíncrono); se `crypto.subtle` falhar, vai só com `event_id`.
 - `whatsapp_click`: sem parâmetros.
 - **Remover** o evento `lead_qualificado` e os campos `nacionalidade`, `fluxo`, `classificacao`, `codigo` de todos os eventos.
 
