@@ -56,11 +56,12 @@ Substituir a lógica pela de `funcao/lead.js` (pode manter o formato v2 do proje
 - **Trello:** card na lista `TRELLO_ITALIANA_LIST_NOVOS` ou `TRELLO_PORTUGUESA_LIST_NOVOS`, conforme a resposta da pergunta de nacionalidade. Se a resposta for "Não sei", vale a página de origem (`lp`). O card leva contato, todas as respostas, a página, as UTMs e a data. Sem etiquetas A, B e C e sem a lista Nutrição. Se `teste === true`, o título do card começa com `[TESTE] `.
 - **Meta (API de Conversões, `META_PIXEL_ID` e `META_CAPI_TOKEN`, Graph API v24.0):** só o evento `Lead`, com:
   - `event_id` (o mesmo do navegador), `event_time` em segundos Unix, `action_source: "website"`;
-  - `event_source_url: "https://lp.costamarquescidadania.com.br/"` (só a origem, sem caminho nem query);
-  - `user_data` com `em` (minúsculo, sem espaços), `ph` (só dígitos, com DDI) e `external_id`, todos em SHA-256, mais `fbp`, `fbc`, `client_ip_address` e `client_user_agent`. **Sem `fn`.**
+  - `event_source_url`: origem + caminho da página de envio, sem query (ex.: `https://lp.costamarquescidadania.com.br/analise`). Se `pagina_url` não for do domínio da LP, usa só a origem;
+  - `user_data` com `em` (minúsculo, sem espaços), `ph` (só dígitos, com DDI), `fn` (primeiro nome) e `ln` (último sobrenome), nomes em minúsculo, sem acentos e só letras a-z, e `external_id`, todos em SHA-256 (uma vez só), mais `fbp`, `fbc`, `client_ip_address` (cabeçalho `x-nf-client-connection-ip`) e `client_user_agent` (cabeçalho da requisição do navegador), sem hash;
+  - `external_id` = ID do card criado no Trello (o "CRM"). Por isso o card é criado **antes** do envio à Meta. Se o Trello falhar, usa o ID aleatório do navegador (`cm_xid`).
   - **Sem `custom_data`, sem LeadQualificado e sem nenhuma resposta do quiz.**
   - `test_event_code` só entra quando `META_TEST_EVENT_CODE` está preenchida **e** `teste === true`. Sem a marca de teste, o Lead vai normal mesmo com a variável preenchida.
-- **Log:** só status técnicos, sem dados pessoais. Uma linha JSON por destino: `{"lead_api":{"destino":"trello","http":200}}` e `{"lead_api":{"destino":"meta","http":200,"teste":false,"events_received":1,"fbtrace_id":"…"}}`. Em erro da Meta, também `erro: { code, subcode, type }`.
+- **Log:** só status técnicos, sem dados pessoais. Uma linha JSON por destino: `{"lead_api":{"destino":"trello","http":200}}` e `{"lead_api":{"destino":"meta","http":200,"teste":false,"campos":["em","ph","fn","ln","external_id","fbp","fbc","client_ip_address","client_user_agent"],"external_id":"trello","events_received":1,"messages":[],"fbtrace_id":"…"}}` (`campos` lista só os nomes enviados, nunca os valores). Em erro da Meta, também `erro: { code, subcode, type }`.
 - Honeypot `empresa` preenchido: responde 200 e não envia nada.
 - Responde 502 só se o Trello falhar (o navegador tenta de novo uma vez; a Meta deduplica pelo `event_id`).
 

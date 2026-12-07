@@ -30,7 +30,9 @@ Objetivo: confirmar que tudo chega ao Trello e que **nada além do mínimo** che
    - **Navegador:** a tela de resultado aparece. A mensagem pronta do WhatsApp traz as respostas e **não** tem a linha "Cód.". Não precisa enviar a mensagem.
    - **Trello:** um card novo no topo da lista **Novos** do quadro **Italiana**, com contato, todas as respostas, a página "Italiana (/v1)", as UTMs de teste e a data.
    - **Meta (Testar eventos):** chegam **PageView** e **um único Lead**, recebido pelo navegador e pelo servidor e deduplicado. Abra os detalhes do Lead e confirme:
-     - a URL do evento é só o domínio;
+     - a URL do evento é `https://lp.costamarquescidadania.com.br/analise`, sem parâmetros;
+     - no Lead do **servidor**, as informações do cliente reconhecidas: e-mail, telefone, nome, sobrenome, ID externo, endereço IP, agente do usuário, fbp (e fbc, se a entrada tiver `fbclid`);
+     - o Lead aparece como **deduplicado** (navegador + servidor com o mesmo ID do evento);
      - não há parâmetros personalizados (nacionalidade, fluxo, classificação, código, respostas);
      - **não** chega nenhum evento LeadQualificado.
 6. Repita o teste por `https://lp.costamarquescidadania.com.br/v2`, escolhendo **Portuguesa**. O card deve ir para a lista **Novos** do quadro **Portuguesa**.
@@ -46,6 +48,8 @@ Objetivo: confirmar que tudo chega ao Trello e que **nada além do mínimo** che
 **Se algo falhar:**
 - Sem card no Trello: anote a resposta de `/api/lead` na aba Rede (Network) das ferramentas do desenvolvedor. 200 está ok; 502 é erro do Trello; 404 é função fora do ar.
 - Lead só do navegador, sem o do servidor: o token da API de Conversões (`META_CAPI_TOKEN` no Netlify) pode estar inválido. Anote o erro que aparecer no Gerenciador de Eventos.
+- Log da função: Netlify → projeto → Logs → Functions → `lead`. A linha `"destino":"meta"` mostra `http`, `campos` enviados, `events_received`, `messages` e `fbtrace_id`.
+- Lead só do servidor, sem o do navegador: a tag de Lead do GTM não disparou (bloqueador de anúncios, ou a tag não está publicada/ligada ao `diagnostico_concluido`).
 
 ---
 
