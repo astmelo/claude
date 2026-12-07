@@ -1,0 +1,7 @@
+/api/lead           /.netlify/functions/lead  200!
+/italiana           cidadania=:c  /v1       301!
+/italiana           /v1                     301!
+/portuguesa         cidadania=:c  /v2       301!
+/portuguesa         /v2                     301!
+/diagnostico        cidadania=:c  /analise  301!
+/diagnostico        /analise                301!

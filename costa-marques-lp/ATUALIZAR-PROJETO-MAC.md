@@ -1,0 +1,77 @@
+# Atualizar o projeto da LP Costa Marques (Mac) com a versão publicada em 07/12/2026
+
+Cole este arquivo inteiro na sessão do Claude Code aberta na pasta do projeto da LP (Astro, site Netlify `lp-costamarques-cidadania`).
+
+## Contexto
+
+Em 03/12 e 07/12 a LP foi alterada direto no Netlify (sem passar pelo projeto). O projeto local ficou desatualizado: **um deploy feito agora do Mac desfaz tudo e volta a enviar dados sensíveis à Meta.** Não publique nada antes de concluir este roteiro.
+
+Motivo das mudanças: a Meta classificou o domínio na categoria Nacionalidade e avisou que pode bloquear eventos (Lead) a partir de 02/01/2027. A regra agora é: **a Meta recebe o mínimo** (PageView e Lead padrão com dados de contato criptografados). Respostas do quiz vão só para o Trello e para a mensagem do WhatsApp.
+
+A versão publicada está neste repositório, como referência:
+- `publicado/`: os arquivos finais (HTML, JS, `_redirects`) que estão no ar.
+- `funcao/lead.js`: a função `/api/lead` que está no ar (formato Netlify Functions v1).
+
+Use esses arquivos para comparar. As mudanças devem ser feitas **no código-fonte** (páginas `.astro`, scripts, função), e não copiando o build.
+
+## Mudanças a aplicar no código-fonte
+
+### 1. Endereços sem nacionalidade
+- Página italiana: `/italiana` passa a ser `/v1`.
+- Página portuguesa: `/portuguesa` passa a ser `/v2`.
+- Quiz: `/diagnostico` passa a ser `/analise`.
+- Todos os botões e links do quiz apontam para `/analise` (mantendo as UTMs da URL atual), **sem** `?cidadania=`.
+- Canonical e `og:url` usam `https://lp.costamarquescidadania.com.br` (nunca `.netlify.app`).
+- Imagens OG: `og-italiana.jpg` passa a ser `og-v1.jpg` e `og-portuguesa.jpg` passa a ser `og-v2.jpg`.
+- Variável de ambiente `SITE_URL` no Netlify: trocar para `https://lp.costamarquescidadania.com.br`.
+- A edge function que redireciona a raiz (`/`) deve mandar para `/v1`, ignorando `?cidadania=` (hoje manda para `/italiana` ou `/portuguesa`).
+- `index.html` (fallback sem edge): redireciona para `/v1` + query.
+- Copiar o arquivo `publicado/_redirects` para `public/_redirects` (redireciona os endereços antigos para os novos e liga `/api/lead` à função; se a função continuar no formato v2 com `config.path = "/api/lead"`, a primeira linha pode ser removida).
+- Em todas as páginas, no início do `<head>` e **antes do GTM**, incluir:
+  ```html
+  <script>(function(){try{var u=new URL(location.href);if(u.searchParams.has('cidadania')){u.searchParams.delete('cidadania');history.replaceState(history.state,'',u.pathname+u.search+u.hash)}}catch(e){}})()</script>
+  ```
+
+### 2. Como o quiz sabe de qual página a pessoa veio
+- Script da landing: guarda a página em `sessionStorage` (`cm_lp` = `/v1` ou `/v2`) e chama o `attribution` com essa página.
+- Script do quiz: lê `sessionStorage.cm_lp` (`/v2` = portuguesa, qualquer outro valor = italiana). O botão Voltar da primeira pergunta leva a `/v1` ou `/v2`. Nada vem da URL.
+
+### 3. Eventos no dataLayer (o que o GTM recebe)
+- `diagnostico_inicio`: sem parâmetros.
+- `diagnostico_etapa`: só `{ etapa: n }`.
+- `diagnostico_concluido` (envio do contato): só `event_id`, `email`, `phone_number` e `user_data: { email, phone_number }`.
+- `whatsapp_click`: sem parâmetros.
+- **Remover** o evento `lead_qualificado` e os campos `nacionalidade`, `fluxo`, `classificacao`, `codigo` de todos os eventos.
+
+### 4. Dados enviados ao `/api/lead`
+Enviar só: `respostas` (id, pergunta, resposta), `contato` (nome, whatsapp, email), `consentimento`, `lp` (`/v1` ou `/v2`), `origem` (UTMs e página), `pagina_url`, `data_hora`, `fbp`, `fbc`, `event_id` (o mesmo do `diagnostico_concluido`), `external_id` (UUID aleatório salvo em `localStorage.cm_xid`), `empresa` (honeypot) e `tempo_ms`.
+Remover: `nacionalidade`, `fluxo`, `classificacao`, `codigo`, `orcamento`, `event_ids`.
+
+### 5. Mensagem do WhatsApp
+Continua montada com as respostas, como antes. Só sai a linha `Cód.: CM-…` das três variações de mensagem.
+
+### 6. Função `/api/lead`
+Substituir a lógica pela de `funcao/lead.js` (pode manter o formato v2 do projeto, desde que o comportamento seja igual):
+- **Trello:** card na lista `TRELLO_ITALIANA_LIST_NOVOS` ou `TRELLO_PORTUGUESA_LIST_NOVOS`, conforme a resposta da pergunta de nacionalidade. Se a resposta for "Não sei", vale a página de origem (`lp`). O card leva contato, todas as respostas, a página, as UTMs e a data. Sem etiquetas A, B e C e sem a lista Nutrição.
+- **Meta (API de Conversões, `META_PIXEL_ID` e `META_CAPI_TOKEN`):** só o evento `Lead`, com:
+  - `event_id` (o mesmo do navegador), `event_time`, `action_source: "website"`;
+  - `event_source_url: "https://lp.costamarquescidadania.com.br/"`;
+  - `user_data` com `em`, `ph` (só dígitos, com DDI), `fn` (primeiro nome em minúsculas) e `external_id`, todos em SHA-256, mais `fbp`, `fbc`, `client_ip_address` e `client_user_agent`.
+  - **Sem `custom_data`, sem LeadQualificado e sem nenhuma resposta do quiz.**
+- Honeypot `empresa` preenchido: responde 200 e não envia nada.
+- Responde 502 só se o Trello falhar (o navegador tenta de novo uma vez).
+
+### 7. Textos (alterados em 03/12)
+- Depoimentos, título: "Eles estão fazendo a *dupla cidadania* com a gente" (antes: "Eles já estão com o *passaporte na mão*").
+- Depoimentos, descrição: "Famosos que confiam na Costa Marques para conduzir o processo." (antes: "Famosos e famílias que fizeram o processo com a Costa Marques.")
+- Carrossel de depoimentos: remover o vídeo do João Pedro (`SjqRvGJ-tW8`).
+- Pergunta "Qual a nacionalidade do seu antepassado?": opções Italiana, Portuguesa e **Não sei** (`value: "nao-sei"`, que já tem fluxo próprio no quiz).
+
+## Antes de publicar
+
+1. Fazer o build e comparar com `publicado/`: links, eventos do dataLayer, payload do `/api/lead` e mensagem do WhatsApp devem bater.
+2. Procurar no build por `nacionalidade`, `lead_qualificado`, `cidadania=`, `Cód.`, `netlify.app`, `/italiana"`, `/portuguesa"` e `/diagnostico"`. O único resultado aceito é o título da pergunta "Qual a nacionalidade do seu antepassado?".
+3. Publicar com `netlify deploy --prod` **incluindo a função**.
+4. Depois do deploy:
+   - `GET https://lp.costamarquescidadania.com.br/api/lead` deve responder 405 (função ativa). Se responder 404, a função ficou de fora.
+   - `/`, `/italiana`, `/portuguesa` e `/diagnostico?cidadania=italiana` devem terminar em `/v1`, `/v2` ou `/analise`, sem `cidadania` na URL.
