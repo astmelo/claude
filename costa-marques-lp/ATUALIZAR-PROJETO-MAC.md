@@ -35,16 +35,17 @@ Use esses arquivos para comparar. As mudanças devem ser feitas **no código-fon
 ### 2. Como o quiz sabe de qual página a pessoa veio
 - Script da landing: guarda a página em `sessionStorage` (`cm_lp` = `/v1` ou `/v2`) e chama o `attribution` com essa página.
 - Script do quiz: lê `sessionStorage.cm_lp` (`/v2` = portuguesa, qualquer outro valor = italiana). O botão Voltar da primeira pergunta leva a `/v1` ou `/v2`. Nada vem da URL.
+- **Marca de teste:** se a URL de entrada (`/v1` ou `/v2`) tiver `?teste=1`, a landing grava `sessionStorage.cm_teste = "1"`. O quiz também grava se `/analise` abrir com `?teste=1`. No envio, o quiz manda `teste: true` quando `cm_teste === "1"` e `teste: false` nos outros casos.
 
 ### 3. Eventos no dataLayer (o que o GTM recebe)
 - `diagnostico_inicio`: sem parâmetros.
 - `diagnostico_etapa`: só `{ etapa: n }`.
-- `diagnostico_concluido` (envio do contato): só `event_id`, `email`, `phone_number` e `user_data: { email, phone_number }`.
+- `diagnostico_concluido` (envio do contato): **só** `{ event: 'diagnostico_concluido', event_id }`. Sem e-mail, telefone ou `user_data`: esses dados vão só ao `/api/lead`.
 - `whatsapp_click`: sem parâmetros.
 - **Remover** o evento `lead_qualificado` e os campos `nacionalidade`, `fluxo`, `classificacao`, `codigo` de todos os eventos.
 
 ### 4. Dados enviados ao `/api/lead`
-Enviar só: `respostas` (id, pergunta, resposta), `contato` (nome, whatsapp, email), `consentimento`, `lp` (`/v1` ou `/v2`), `origem` (UTMs e página), `pagina_url`, `data_hora`, `fbp`, `fbc`, `event_id` (o mesmo do `diagnostico_concluido`), `external_id` (UUID aleatório salvo em `localStorage.cm_xid`), `empresa` (honeypot) e `tempo_ms`.
+Enviar só: `respostas` (id, pergunta, resposta), `contato` (nome, whatsapp, email), `consentimento`, `lp` (`/v1` ou `/v2`), `origem` (UTMs e página), `pagina_url`, `data_hora`, `fbp`, `fbc`, `event_id` (o mesmo do `diagnostico_concluido`), `external_id` (UUID aleatório salvo em `localStorage.cm_xid`), `teste` (true ou false), `empresa` (honeypot) e `tempo_ms`.
 Remover: `nacionalidade`, `fluxo`, `classificacao`, `codigo`, `orcamento`, `event_ids`.
 
 ### 5. Mensagem do WhatsApp
@@ -52,14 +53,20 @@ Continua montada com as respostas, como antes. Só sai a linha `Cód.: CM-…` d
 
 ### 6. Função `/api/lead`
 Substituir a lógica pela de `funcao/lead.js` (pode manter o formato v2 do projeto, desde que o comportamento seja igual):
-- **Trello:** card na lista `TRELLO_ITALIANA_LIST_NOVOS` ou `TRELLO_PORTUGUESA_LIST_NOVOS`, conforme a resposta da pergunta de nacionalidade. Se a resposta for "Não sei", vale a página de origem (`lp`). O card leva contato, todas as respostas, a página, as UTMs e a data. Sem etiquetas A, B e C e sem a lista Nutrição.
-- **Meta (API de Conversões, `META_PIXEL_ID` e `META_CAPI_TOKEN`):** só o evento `Lead`, com:
-  - `event_id` (o mesmo do navegador), `event_time`, `action_source: "website"`;
-  - `event_source_url: "https://lp.costamarquescidadania.com.br/"`;
-  - `user_data` com `em`, `ph` (só dígitos, com DDI), `fn` (primeiro nome em minúsculas) e `external_id`, todos em SHA-256, mais `fbp`, `fbc`, `client_ip_address` e `client_user_agent`.
+- **Trello:** card na lista `TRELLO_ITALIANA_LIST_NOVOS` ou `TRELLO_PORTUGUESA_LIST_NOVOS`, conforme a resposta da pergunta de nacionalidade. Se a resposta for "Não sei", vale a página de origem (`lp`). O card leva contato, todas as respostas, a página, as UTMs e a data. Sem etiquetas A, B e C e sem a lista Nutrição. Se `teste === true`, o título do card começa com `[TESTE] `.
+- **Meta (API de Conversões, `META_PIXEL_ID` e `META_CAPI_TOKEN`, Graph API v24.0):** só o evento `Lead`, com:
+  - `event_id` (o mesmo do navegador), `event_time` em segundos Unix, `action_source: "website"`;
+  - `event_source_url: "https://lp.costamarquescidadania.com.br/"` (só a origem, sem caminho nem query);
+  - `user_data` com `em` (minúsculo, sem espaços), `ph` (só dígitos, com DDI) e `external_id`, todos em SHA-256, mais `fbp`, `fbc`, `client_ip_address` e `client_user_agent`. **Sem `fn`.**
   - **Sem `custom_data`, sem LeadQualificado e sem nenhuma resposta do quiz.**
+  - `test_event_code` só entra quando `META_TEST_EVENT_CODE` está preenchida **e** `teste === true`. Sem a marca de teste, o Lead vai normal mesmo com a variável preenchida.
+- **Log:** só status técnicos, sem dados pessoais. Uma linha JSON por destino: `{"lead_api":{"destino":"trello","http":200}}` e `{"lead_api":{"destino":"meta","http":200,"teste":false,"events_received":1,"fbtrace_id":"…"}}`. Em erro da Meta, também `erro: { code, subcode, type }`.
 - Honeypot `empresa` preenchido: responde 200 e não envia nada.
-- Responde 502 só se o Trello falhar (o navegador tenta de novo uma vez).
+- Responde 502 só se o Trello falhar (o navegador tenta de novo uma vez; a Meta deduplica pelo `event_id`).
+
+### 6b. Variáveis de ambiente no Netlify (já configuradas em 07/12)
+- `META_CAPI_TOKEN` e `TRELLO_TOKEN` estão **secretas**: escopos builds, functions e runtime, nos contextos production, deploy-preview e branch-deploy. Não existem no contexto de desenvolvimento local (`netlify dev`); para testar localmente, use um `.env` que **não** seja commitado.
+- `META_TEST_EVENT_CODE`: só para testes no "Testar eventos". Apagar depois do teste. Lembre: a função só enxerga variáveis que existiam no momento do deploy.
 
 ### 7. Textos (alterados em 03/12)
 - Depoimentos, título: "Eles estão fazendo a *dupla cidadania* com a gente" (antes: "Eles já estão com o *passaporte na mão*").
@@ -70,7 +77,7 @@ Substituir a lógica pela de `funcao/lead.js` (pode manter o formato v2 do proje
 ## Antes de publicar
 
 1. Fazer o build e comparar com `publicado/`: links, eventos do dataLayer, payload do `/api/lead` e mensagem do WhatsApp devem bater.
-2. Procurar no build por `nacionalidade`, `lead_qualificado`, `cidadania=`, `Cód.`, `netlify.app`, `/italiana"`, `/portuguesa"` e `/diagnostico"`. O único resultado aceito é o título da pergunta "Qual a nacionalidade do seu antepassado?".
+2. Procurar no build por `nacionalidade`, `lead_qualificado`, `cidadania=`, `Cód.`, `netlify.app`, `/italiana"`, `/portuguesa"`, `/diagnostico"`, `phone_number` e `user_data`. O único resultado aceito é o título da pergunta "Qual a nacionalidade do seu antepassado?". Também não pode existir `fbq(` nem `connect.facebook.net` nas páginas: o pixel vem só do GTM.
 3. Publicar com `netlify deploy --prod` **incluindo a função**.
 4. Depois do deploy:
    - `GET https://lp.costamarquescidadania.com.br/api/lead` deve responder 405 (função ativa). Se responder 404, a função ficou de fora.

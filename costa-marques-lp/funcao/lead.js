@@ -50,15 +50,20 @@ function cardText(b) {
     utm || null,
     `- Recebido em: ${quando}`,
   ].filter((l) => l !== null).join('\n');
-  return { name: `${clean(c.nome, 120) || 'Lead'} · ${clean(c.whatsapp, 30)}`, desc: desc.slice(0, 16000) };
+  const prefix = b.teste === true ? '[TESTE] ' : '';
+  return { name: `${prefix}${clean(c.nome, 120) || 'Lead'} · ${clean(c.whatsapp, 30)}`, desc: desc.slice(0, 16000) };
 }
+
+// Log só com status técnicos: nada de dados pessoais.
+const log = (obj) => console.log(JSON.stringify({ lead_api: obj }));
 
 async function sendTrello(b) {
   const idList = trelloList(b);
   const { name, desc } = cardText(b);
   const qs = new URLSearchParams({ key: env('TRELLO_KEY'), token: env('TRELLO_TOKEN'), idList, name, desc, pos: 'top' });
   const r = await fetch(`https://api.trello.com/1/cards?${qs}`, { method: 'POST', headers: { Accept: 'application/json' } });
-  if (!r.ok) throw new Error(`Trello HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  log({ destino: 'trello', http: r.status });
+  if (!r.ok) throw new Error(`Trello HTTP ${r.status}`);
   return r.status;
 }
 
@@ -66,12 +71,10 @@ async function sendLead(b, headers) {
   const c = b.contato || {};
   const email = clean(c.email, 200).toLowerCase();
   const phone = clean(c.whatsapp, 30).replace(/\D/g, '');
-  const first = clean(c.nome, 120).toLowerCase().split(/\s+/)[0] || '';
   const ip = headers['x-nf-client-connection-ip'] || headers['client-ip'] || (headers['x-forwarded-for'] || '').split(',')[0].trim();
   const user_data = {
     em: email ? [sha(email)] : undefined,
     ph: phone ? [sha(phone)] : undefined,
-    fn: first ? [sha(first)] : undefined,
     external_id: clean(b.external_id, 100) ? [sha(clean(b.external_id, 100))] : undefined,
     fbp: clean(b.fbp, 200) || undefined,
     fbc: clean(b.fbc, 400) || undefined,
@@ -89,13 +92,23 @@ async function sendLead(b, headers) {
       user_data,
     }],
   };
-  if (env('META_TEST_EVENT_CODE')) payload.test_event_code = env('META_TEST_EVENT_CODE');
+  // Código de teste só vale com a variável preenchida E o envio marcado como teste (?teste=1 na entrada).
+  const teste = b.teste === true && !!env('META_TEST_EVENT_CODE');
+  if (teste) payload.test_event_code = env('META_TEST_EVENT_CODE');
   const r = await fetch(`${GRAPH}/${env('META_PIXEL_ID')}/events?access_token=${encodeURIComponent(env('META_CAPI_TOKEN'))}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!r.ok) throw new Error(`Meta HTTP ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  let res = {};
+  try { res = await r.json(); } catch {}
+  const err = res.error || {};
+  log({
+    destino: 'meta', http: r.status, teste,
+    events_received: res.events_received, fbtrace_id: res.fbtrace_id || err.fbtrace_id,
+    erro: r.ok ? undefined : { code: err.code, subcode: err.error_subcode, type: err.type },
+  });
+  if (!r.ok) throw new Error(`Meta HTTP ${r.status}`);
   return r.status;
 }
 
@@ -114,8 +127,8 @@ exports.handler = async (event) => {
 
   const headers = Object.fromEntries(Object.entries(event.headers || {}).map(([k, v]) => [k.toLowerCase(), v]));
   const [trello, meta] = await Promise.allSettled([sendTrello(b), sendLead(b, headers)]);
-  if (trello.status === 'rejected') console.error('[lead] trello', trello.reason && trello.reason.message);
-  if (meta.status === 'rejected') console.error('[lead] meta', meta.reason && meta.reason.message);
+  if (trello.status === 'rejected') log({ destino: 'trello', falha: trello.reason && trello.reason.message });
+  if (meta.status === 'rejected') log({ destino: 'meta', falha: meta.reason && meta.reason.message });
   // Só pede nova tentativa ao navegador se o Trello falhar (o Lead na Meta é deduplicado pelo event_id).
   return json(trello.status === 'fulfilled' ? 200 : 502, {
     ok: trello.status === 'fulfilled',

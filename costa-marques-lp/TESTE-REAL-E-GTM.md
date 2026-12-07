@@ -17,8 +17,8 @@ Objetivo: confirmar que tudo chega ao Trello e que **nada além do mínimo** che
 
 ## Parte 1: teste real
 
-1. Abra o Gerenciador de Eventos da Meta → pixel **PX | Costa Marques** → aba **Testar eventos**. Copie o link de teste do site, ou use a extensão Meta Pixel Helper.
-2. Abra `https://lp.costamarquescidadania.com.br/v1?utm_source=teste&utm_campaign=teste` e confira:
+1. Abra o Gerenciador de Eventos da Meta → pixel **PX | Costa Marques** → aba **Testar eventos**. O código de teste precisa estar na variável `META_TEST_EVENT_CODE` do Netlify **antes do último deploy**: a função só enxerga variáveis que já existiam quando foi publicada.
+2. Abra `https://lp.costamarquescidadania.com.br/v1?teste=1&utm_source=teste&utm_campaign=teste`. O `?teste=1` faz o Lead do servidor ir com o código de teste e o card do Trello começar com `[TESTE]`. Sem ele, o Lead vai para produção. Confira:
    - a URL ficou em `/v1`;
    - os botões levam para `/analise?utm_source=teste&utm_campaign=teste`, sem `cidadania`.
 3. Clique em "Fazer minha análise gratuita" e responda o quiz. Na primeira pergunta, confira que aparecem **Italiana, Portuguesa e Não sei**.
@@ -55,8 +55,7 @@ Objetivo: confirmar que tudo chega ao Trello e que **nada além do mínimo** che
 - **Tag do pixel da Meta (PageView)** em todas as páginas.
 - **Tag de Lead da Meta**, disparada só no evento personalizado `diagnostico_concluido`:
   - usa o `event_id` do dataLayer (o mesmo que o servidor usa para deduplicar);
-  - usa correspondência avançada só com `email` e `phone_number` do dataLayer;
-  - **sem nenhum outro parâmetro.**
+  - **sem correspondência avançada e sem nenhum outro parâmetro.** Desde 07/12 o dataLayer leva só `event_id`; e-mail e telefone vão só pelo servidor (API de Conversões).
 
 ### O que remover ou corrigir
 1. **Tag de LeadQualificado** (ou qualquer tag disparada pelo evento `lead_qualificado`): pausar ou excluir, junto com o acionador. O evento não existe mais no site.
