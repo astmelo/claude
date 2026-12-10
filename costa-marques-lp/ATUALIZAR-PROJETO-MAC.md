@@ -83,3 +83,34 @@ Substituir a lógica pela de `funcao/lead.js` (pode manter o formato v2 do proje
 4. Depois do deploy:
    - `GET https://lp.costamarquescidadania.com.br/api/lead` deve responder 405 (função ativa). Se responder 404, a função ficou de fora.
    - `/`, `/italiana`, `/portuguesa` e `/diagnostico?cidadania=italiana` devem terminar em `/v1`, `/v2` ou `/analise`, sem `cidadania` na URL.
+
+## Atualização de 10/12/2026: versão "processo em andamento" e efeito dos rostos
+
+Publicado direto no Netlify (deploy de 10/12). Arquivos de referência em `publicado/`: `processo.html`, `analise-processo.html`, `_astro/landing.Pr0c7a1x.js`, `_astro/quiz.Pr0c7a1x.js`, `v1.html`, `v2.html`.
+
+### Página `/processo` (anúncios para quem já tem processo italiano)
+- Cópia da `/v1` com as mesmas seções. Mudam só:
+  - **"Em qual situação você está?"** (2 cards): "Meu processo já está em andamento" (botão "Analisar meu processo") e "Ainda não comecei o meu processo" (botão "Começar pela análise"). Os dois levam para `/analise-processo`.
+  - **Etapas** (3 passos): Diagnóstico / Consulta do andamento / Plano até o passaporte.
+  - Canonical e `og:url` em `/processo`. O FAQ é o mesmo da `/v1` até as respostas novas serem validadas.
+- Script da landing: igual ao da `/v1`, mas grava `cm_lp = "/v1"` e `cm_proc = "/processo"` no sessionStorage e aponta os botões para `/analise-processo` + query.
+
+### Formulário `/analise-processo`
+- Mesmo componente do `/analise`. Pergunta inicial `p0`: "Você já tem um processo de cidadania em andamento?".
+  - "Não, quero começar": segue o fluxo do `/analise` sem nenhuma mudança.
+  - "Sim, já tenho um processo": perguntas `e1` a `e6` (etapa, via, quem cuida, necessidade, pessoas, orçamento). A pergunta inicial não é numerada; as outras aparecem como "Pergunta X de 6".
+- Orçamento "Não": tela "Obrigado por responder!", como no `/analise`. Nos outros casos: "Seu processo tem como andar", com botão "Falar com o especialista no WhatsApp".
+- Mensagem do WhatsApp: etapa, via, quem cuida, necessidade e pessoas. **Sem código.** A classificação A/B é calculada só no navegador e não vai para lugar nenhum.
+- Rastreamento e envio **idênticos** ao `/analise`:
+  - mesmos eventos no dataLayer (`diagnostico_etapa` não dispara para a `p0`);
+  - mesmo payload do `/api/lead`, com `lp: "/v1"`, o que manda o card para o quadro Italiana.
+  - A função e o GTM não mudaram.
+- Variante portuguesa futura: acrescentar a página ao mapa `VAR` do quiz (ex.: `"/processo-v2": "portuguesa"`), com `cm_lp = "/v2"`.
+- UTM recomendada: `utm_campaign=processo-v1` (sem nacionalidade).
+
+### Efeito dos rostos no hero (`/v1`, `/v2`, `/processo`)
+- Bloco `<style id="faces-hover">` no `<head>`. Com o mouse sobre a fileira:
+  - os rostos se abrem lateralmente (`margin-left: -2px`);
+  - o rosto apontado sobe e cresce levemente;
+  - o efeito usa `translate` e `scale`, porque a animação de entrada `face-in` trava o `transform`.
+- Só vale para dispositivos com mouse; com redução de movimento, não há transição. Levar para o CSS do componente do hero.
